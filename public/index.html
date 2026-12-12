@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asistente de respuestas</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="contenedor">
+    <header>
+      <h1>Asistente de respuestas</h1>
+      <p class="aviso">Pega el mensaje. La IA analiza, redacta e imita tu estilo si importas un chat.</p>
+    </header>
+
+    <details class="panel">
+      <summary>📂 Importar Chat Base (Opcional)</summary>
+      <p class="ayuda">Sube un archivo .txt exportado de WhatsApp (máx 4.5MB) para que la IA aprenda tu jerga.</p>
+      <input type="file" id="chatFile" accept=".txt" class="file-input">
+      <textarea id="chatContext" rows="3" placeholder="O pega aquí un historial largo..."></textarea>
+      <button type="button" id="btnLimpiarChat" class="secundario">Vaciar historial base</button>
+    </details>
+
+    <form id="formulario">
+      <label for="incoming">Mensaje recibido (Opcional si ya hay memoria)</label>
+      <textarea id="incoming" rows="3" maxlength="4000" placeholder="Pega aquí el mensaje que te acaban de enviar..."></textarea>
+
+      <!-- PANEL DE MEMORIA TEMPORAL -->
+      <div style="background: #0b1220; border: 1px dashed #475569; padding: 12px; border-radius: 10px; margin-top: 10px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <span style="font-size: 0.85rem; color: #38bdf8; font-weight: bold;">🧠 Memoria Temporal de la Sesión</span>
+          <button type="button" id="btnLimpiarMemoria" style="margin:0; padding: 4px 8px; font-size: 0.75rem; background: transparent; color: #f87171; border: 1px solid #475569;">Limpiar Memoria</button>
+        </div>
+        <div id="memoriaDisplay" style="font-size: 0.85rem; color: #94a3b8; max-height: 80px; overflow-y: auto; white-space: pre-wrap; margin-bottom: 10px;">(Vacía)</div>
+        <label style="font-size: 0.85rem; font-weight: normal; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+          <input type="checkbox" id="chkMemoria" checked> Guardar este mensaje en la memoria al generar
+        </label>
+      </div>
+
+      <div class="acciones-rapidas">
+        <span>Instrucciones:</span>
+        <button type="button" class="chip" data-instruccion="Investiga en la web y responde.">🔍 Investigar</button>
+        <button type="button" class="chip" data-instruccion="Busca información y contesta.">🔎 Buscar</button>
+        <button type="button" class="chip" data-instruccion="Responde sin investigar." data-research="off">✍️ Sin investigar</button>
+      </div>
+
+      <div class="fila">
+        <div>
+          <label for="situation">Situación</label>
+          <textarea id="situation" rows="2" maxlength="1000" placeholder="Ej: mi crush, estamos coqueteando..."></textarea>
+        </div>
+        <div>
+          <label for="goal">Qué quieres lograr</label>
+          <textarea id="goal" rows="2" maxlength="500" placeholder="Ej: invitarla a salir..."></textarea>
+        </div>
+      </div>
+
+      <div class="fila">
+        <div>
+          <label for="tone">Tono</label>
+          <select id="tone">
+            <option value="natural">Natural</option>
+            <option value="breve">Breve</option>
+            <option value="formal">Formal</option>
+            <option value="cercano">Cercano</option>
+            <option value="coqueto">Coqueto 😏</option>
+            <option value="indirectas">Con indirectas 🌙</option>
+            <option value="disculpa">Disculpa</option>
+            <option value="ocupado">Ocupado</option>
+            <option value="firme">Firme</option>
+            <option value="empatico">Empático</option>
+          </select>
+        </div>
+        <div>
+          <label for="n">Número de borradores</label>
+          <select id="n">
+            <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="checks">
+        <label style="color: #38bdf8; font-weight: bold;"><input type="checkbox" id="modoChivo" checked> 🧢 Modo Chivo 21</label>
+        <label><input type="checkbox" id="teach" checked> 🎓 Enséñame a responder</label>
+        <label><input type="checkbox" id="explain"> Explicarme</label>
+        <label><input type="checkbox" id="research" checked> Investigar web</label>
+      </div>
+
+      <button type="submit" id="btnGenerar">Analizar y generar</button>
+      <p id="estado" class="estado" role="status"></p>
+    </form>
+
+    <section id="resultados" class="resultados" aria-live="polite"></section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
