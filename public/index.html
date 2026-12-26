@@ -10,42 +10,30 @@
   <main class="contenedor">
     <header>
       <h1>Asistente de respuestas</h1>
-      <p class="aviso">Pega el mensaje, adjunta fotos/audios/videos y personaliza para cada contacto.</p>
+      <p class="aviso">Sube el chat base una vez. Luego los mensajes nuevos entran solos o los pegas tú.</p>
     </header>
 
     <details class="panel">
-      <summary>📂 Importar Chat Base (Opcional)</summary>
-      <p class="ayuda">Sube un archivo .txt exportado de WhatsApp (máx 4.5MB).</p>
+      <summary>📂 Chat Base para estilo (Solo una vez)</summary>
+      <p class="ayuda">Sube el .txt de WhatsApp (máx 4.5MB).</p>
       <input type="file" id="chatFile" accept=".txt" class="file-input">
       <textarea id="chatContext" rows="3" placeholder="O pega aquí un historial largo..."></textarea>
-      <button type="button" id="btnLimpiarChat" class="secundario">Vaciar historial base</button>
+      <button type="button" id="btnLimpiarChat" class="secundario">Vaciar estilo base</button>
     </details>
 
     <form id="formulario">
-      <div class="fila">
-        <div>
-          <label for="contacto">Contacto específico (Opcional)</label>
-          <input type="text" id="contacto" maxlength="200" placeholder="Ej: Daniela (mi crush), mi jefe, mi pana...">
-        </div>
-        <div>
-          <label for="mediaFile">Adjuntar foto, audio o video</label>
-          <input type="file" id="mediaFile" accept="image/*,audio/*,video/*" class="file-input">
-        </div>
-      </div>
-      <div id="mediaPreview" class="media-preview"></div>
+      <label for="contacto">Contacto específico (Opcional)</label>
+      <input type="text" id="contacto" maxlength="200" placeholder="Ej: Daniela, Josee...">
 
-      <label for="incoming">Mensaje recibido (Opcional si adjuntas multimedia o hay memoria)</label>
-      <textarea id="incoming" rows="3" maxlength="4000" placeholder="Pega aquí el mensaje que te enviaron..."></textarea>
+      <label for="incoming" style="margin-top:12px;">Nuevo mensaje recibido</label>
+      <textarea id="incoming" rows="4" maxlength="4000" placeholder="Pega aquí el mensaje que te llegó..."></textarea>
 
       <div class="memoria-box">
         <div class="memoria-header">
-          <span>🧠 Memoria Temporal de la Sesión</span>
-          <button type="button" id="btnLimpiarMemoria" class="btn-mini">Limpiar Memoria</button>
+          <span>🧠 Secuencia actual (guardada en tu teléfono)</span>
+          <button type="button" id="btnLimpiarMemoria" class="btn-mini">Limpiar secuencia</button>
         </div>
         <div id="memoriaDisplay" class="memoria-display">(Vacía)</div>
-        <label class="check-inline">
-          <input type="checkbox" id="chkMemoria" checked> Guardar este mensaje en la memoria al generar
-        </label>
       </div>
 
       <div class="acciones-rapidas">
@@ -61,8 +49,8 @@
           <textarea id="situation" rows="2" maxlength="1000" placeholder="Ej: mi crush, estamos coqueteando..."></textarea>
         </div>
         <div>
-          <label for="goal">Qué quieres lograr / petición para esta persona</label>
-          <textarea id="goal" rows="2" maxlength="500" placeholder="Ej: invitarla a salir, pedirle un favor..."></textarea>
+          <label for="goal">Qué quieres lograr / petición</label>
+          <textarea id="goal" rows="2" maxlength="500" placeholder="Ej: invitarla a salir, seguir la conversación..."></textarea>
         </div>
       </div>
 
@@ -94,7 +82,7 @@
         <label style="color: #38bdf8; font-weight: bold;"><input type="checkbox" id="modoChivo" checked> 🧢 Modo Chivo 21</label>
         <label><input type="checkbox" id="teach" checked> 🎓 Enséñame a responder</label>
         <label><input type="checkbox" id="explain"> Explicarme</label>
-        <label><input type="checkbox" id="research" checked> Investigar web</label>
+        <label><input type="checkbox" id="research"> Investigar web</label>
       </div>
 
       <button type="submit" id="btnGenerar">Analizar y generar</button>
