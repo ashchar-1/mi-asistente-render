@@ -20,14 +20,10 @@ const chatFile = document.getElementById("chatFile");
 const chatContext = document.getElementById("chatContext");
 const btnLimpiarChat = document.getElementById("btnLimpiarChat");
 
-const mediaFile = document.getElementById("mediaFile");
-const mediaPreview = document.getElementById("mediaPreview");
-
 const memoriaDisplay = document.getElementById("memoriaDisplay");
 const btnLimpiarMemoria = document.getElementById("btnLimpiarMemoria");
 
 let memoriaTemporal = localStorage.getItem(MEMORIA_STORAGE_KEY) || "";
-let mediaData = null;
 let lastInboxId = 0;
 let inboxInicializado = false;
 
@@ -65,12 +61,42 @@ if (btnLimpiarMemoria) {
   });
 }
 
+// Registro manual de respuestas enviadas por fuera
+(function agregarRegistroManual() {
+  if (!memoriaDisplay) return;
+  const caja = memoriaDisplay.closest(".memoria-box") || memoriaDisplay.parentElement;
+  if (!caja) return;
+
+  const cont = document.createElement("div");
+  cont.style.cssText = "display:flex; gap:6px; margin-top:8px;";
+
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.placeholder = "Si respondiste directo en WhatsApp, pega aquí lo que enviaste...";
+  inp.style.cssText =
+    "flex:1; padding:8px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#e2e8f0; font-size:0.82rem;";
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn-mini";
+  btn.style.color = "#38bdf8";
+  btn.textContent = "Guardar";
+  btn.addEventListener("click", () => {
+    const v = inp.value.trim();
+    if (!v) return;
+    agregarAMemoria(`Yo: ${v}`);
+    inp.value = "";
+  });
+
+  cont.append(inp, btn);
+  caja.appendChild(cont);
+})();
+
 if (localStorage.getItem(CHAT_STORAGE_KEY) && chatContext) {
   chatContext.value = localStorage.getItem(CHAT_STORAGE_KEY);
 }
 actualizarMemoriaDisplay();
 
-// --- CHAT BASE (SOLO UNA VEZ) ---
 if (chatFile) {
   chatFile.addEventListener("change", (e) => {
     const file = e.target.files[0];
@@ -83,10 +109,8 @@ if (chatFile) {
     const reader = new FileReader();
     reader.onload = (ev) => {
       chatContext.value = ev.target.result;
-      try {
-        localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value);
-      } catch {}
-      alert("Chat base guardado. Ya no necesitas volver a subirlo cada vez.");
+      try { localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value); } catch {}
+      alert("Chat base guardado.");
     };
     reader.readAsText(file);
   });
@@ -94,9 +118,7 @@ if (chatFile) {
 
 if (chatContext) {
   chatContext.addEventListener("input", () => {
-    try {
-      localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value);
-    } catch {}
+    try { localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value); } catch {}
   });
 }
 
@@ -110,66 +132,6 @@ if (btnLimpiarChat) {
   });
 }
 
-// --- MULTIMEDIA ---
-if (mediaFile) {
-  mediaFile.addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (!file) {
-      mediaData = null;
-      mediaPreview.replaceChildren();
-      return;
-    }
-
-    if (file.size > 20 * 1024 * 1024) {
-      alert("El archivo supera los 20 MB.");
-      mediaFile.value = "";
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result;
-      const base64 = dataUrl.split(",")[1];
-      mediaData = { base64, mime: file.type, name: file.name };
-
-      mediaPreview.replaceChildren();
-      const box = document.createElement("div");
-      box.className = "media-item";
-
-      if (file.type.startsWith("image/")) {
-        const img = document.createElement("img");
-        img.src = dataUrl;
-        box.appendChild(img);
-      } else if (file.type.startsWith("video/")) {
-        const vid = document.createElement("video");
-        vid.src = dataUrl;
-        vid.controls = true;
-        box.appendChild(vid);
-      } else if (file.type.startsWith("audio/")) {
-        const aud = document.createElement("audio");
-        aud.src = dataUrl;
-        aud.controls = true;
-        box.appendChild(aud);
-      }
-
-      const btnQuitar = document.createElement("button");
-      btnQuitar.type = "button";
-      btnQuitar.className = "btn-mini";
-      btnQuitar.textContent = "Quitar archivo";
-      btnQuitar.addEventListener("click", () => {
-        mediaData = null;
-        mediaFile.value = "";
-        mediaPreview.replaceChildren();
-      });
-
-      box.appendChild(btnQuitar);
-      mediaPreview.appendChild(box);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-// --- POLLING BANDEJA (MACRODROID) ---
 async function pollInbox() {
   try {
     const r = await fetch("/api/inbox");
@@ -177,7 +139,6 @@ async function pollInbox() {
     const d = await r.json();
     if (!d.inbox || !d.inbox.length) return;
 
-    // En el primer poll tras cargar la página, marcamos lo ya existente como leído
     if (!inboxInicializado) {
       inboxInicializado = true;
       lastInboxId = d.inbox[d.inbox.length - 1].id;
@@ -189,8 +150,16 @@ async function pollInbox() {
 
     lastInboxId = nuevos[nuevos.length - 1].id;
 
-    // Une todos los mensajes nuevos que llegaron en ráfaga
-    const bloque = nuevos
+    const entrantes = [];
+    for (const item of nuevos) {
+      if (item.fromMe) {
+        agregarAMemoria(`Yo: ${item.text}`);
+      } else {
+        entrantes.push(item);
+      }
+    }
+
+    const bloque = entrantes
       .map((x) => (x.text || "").trim())
       .filter(Boolean)
       .join("\n");
@@ -200,9 +169,9 @@ async function pollInbox() {
       incoming.value = actual ? `${actual}\n${bloque}` : bloque;
     }
 
-    const ultimo = nuevos[nuevos.length - 1];
-    if (contacto && !contacto.value.trim() && ultimo.from) {
-      contacto.value = ultimo.from;
+    const ultimoEntrante = entrantes[entrantes.length - 1];
+    if (contacto && !contacto.value.trim() && ultimoEntrante?.from) {
+      contacto.value = ultimoEntrante.from;
     }
   } catch {}
 }
@@ -210,7 +179,6 @@ async function pollInbox() {
 setInterval(pollInbox, 4000);
 pollInbox();
 
-// --- CHIPS ---
 document.querySelectorAll(".chip[data-instruccion]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const instruccion = btn.dataset.instruccion || "";
@@ -227,9 +195,8 @@ function mostrarEstado(msg, esError = false) {
 }
 
 async function copiar(texto) {
-  try {
-    await navigator.clipboard.writeText(texto);
-  } catch {
+  try { await navigator.clipboard.writeText(texto); }
+  catch {
     const a = document.createElement("textarea");
     a.value = texto;
     document.body.appendChild(a);
@@ -260,12 +227,10 @@ function enviarTelegram(texto) {
 
 async function compartirNativo(texto) {
   if (navigator.share) {
-    try {
-      await navigator.share({ text: texto });
-    } catch {}
+    try { await navigator.share({ text: texto }); } catch {}
   } else {
     await copiar(texto);
-    alert("Texto copiado al portapapeles.");
+    alert("Texto copiado.");
   }
 }
 
@@ -285,6 +250,31 @@ function tarjeta(titulo, contenido, extra = null, clase = "") {
 }
 
 function tarjetaBorrador(borrador, i) {
+  const t = document.createElement("article");
+  t.className = "tarjeta";
+
+  const h = document.createElement("h3");
+  h.textContent = `Borrador ${i + 1} (editable)`;
+  t.appendChild(h);
+
+  const area = document.createElement("textarea");
+  area.rows = 3;
+  area.style.minHeight = "70px";
+  area.style.marginBottom = "10px";
+  area.value = borrador;
+  t.appendChild(area);
+
+  let ultimoRegistrado = "";
+
+  function registrarRespuesta(valor) {
+    const limpio = valor.trim();
+    if (!limpio || limpio === ultimoRegistrado) return;
+    agregarAMemoria(`Yo: ${limpio}`);
+    ultimoRegistrado = limpio;
+    btnUsado.textContent = "Guardado en secuencia ✅";
+    btnUsado.disabled = true;
+  }
+
   const cont = document.createElement("div");
   cont.className = "acciones-borrador";
 
@@ -292,7 +282,9 @@ function tarjetaBorrador(borrador, i) {
   btnCopiar.type = "button";
   btnCopiar.textContent = "Copiar";
   btnCopiar.addEventListener("click", async () => {
-    await copiar(borrador);
+    const val = area.value.trim();
+    await copiar(val);
+    registrarRespuesta(val);
     btnCopiar.textContent = "Copiado ✅";
     setTimeout(() => (btnCopiar.textContent = "Copiar"), 1200);
   });
@@ -301,54 +293,62 @@ function tarjetaBorrador(borrador, i) {
   btnWA.type = "button";
   btnWA.className = "btn-wa";
   btnWA.textContent = "WhatsApp";
-  btnWA.addEventListener("click", () => enviarWhatsApp(borrador));
+  btnWA.addEventListener("click", () => {
+    const val = area.value.trim();
+    enviarWhatsApp(val);
+    registrarRespuesta(val);
+  });
 
   const btnTG = document.createElement("button");
   btnTG.type = "button";
   btnTG.className = "btn-tg";
   btnTG.textContent = "Telegram";
-  btnTG.addEventListener("click", () => enviarTelegram(borrador));
+  btnTG.addEventListener("click", () => {
+    const val = area.value.trim();
+    enviarTelegram(val);
+    registrarRespuesta(val);
+  });
 
   const btnShare = document.createElement("button");
   btnShare.type = "button";
   btnShare.textContent = "Compartir";
-  btnShare.addEventListener("click", () => compartirNativo(borrador));
+  btnShare.addEventListener("click", () => {
+    const val = area.value.trim();
+    compartirNativo(val);
+    registrarRespuesta(val);
+  });
 
   const btnUsado = document.createElement("button");
   btnUsado.type = "button";
   btnUsado.className = "btn-usado";
   btnUsado.textContent = "✅ Usé este";
   btnUsado.addEventListener("click", () => {
-    agregarAMemoria(`Yo: ${borrador}`);
-    btnUsado.textContent = "Guardado ✅";
-    btnUsado.disabled = true;
+    const val = area.value.trim();
+    registrarRespuesta(val);
   });
 
   cont.append(btnCopiar, btnWA, btnTG, btnShare, btnUsado);
-  return tarjeta(`Borrador ${i + 1}`, borrador, cont);
+  t.appendChild(cont);
+
+  return t;
 }
 
 formulario.addEventListener("submit", async (e) => {
   e.preventDefault();
 
-  let texto = incoming.value.trim();
+  const texto = incoming.value.trim();
   const rawChat = chatContext.value.trim();
 
-  if (!texto && mediaData) {
-    texto = "(Adjunto multimedia)";
-  }
-
-  if (!texto && !mediaData) {
-    mostrarEstado("Pega el nuevo mensaje, adjunta un archivo o espera uno de MacroDroid.", true);
+  if (!texto) {
+    mostrarEstado("Pega el mensaje recibido o espera uno de MacroDroid.", true);
     return;
   }
 
-  const etiquetaMedia = mediaData ? `[Multimedia ${mediaData.mime}] ` : "";
-  agregarAMemoria(`Contacto: ${etiquetaMedia}${incoming.value.trim() || "(multimedia)"}`);
+  agregarAMemoria(`Contacto: ${texto}`);
 
   btnGenerar.disabled = true;
   resultados.replaceChildren();
-  mostrarEstado(mediaData ? "Analizando archivo y generando..." : "Generando...");
+  mostrarEstado("Generando...");
 
   const chatRecortado = rawChat.length > 15000 ? rawChat.slice(-15000) : rawChat;
 
@@ -369,7 +369,6 @@ formulario.addEventListener("submit", async (e) => {
         modoChivo: modoChivo.checked,
         chatContext: chatRecortado,
         memoriaTemporal,
-        media: mediaData,
       }),
     });
 
@@ -408,11 +407,7 @@ formulario.addEventListener("submit", async (e) => {
     }
 
     incoming.value = "";
-    mediaData = null;
-    mediaFile.value = "";
-    mediaPreview.replaceChildren();
-
-    mostrarEstado("Listo. Revisa, copia o envía con los botones.");
+    mostrarEstado("Listo. Edita, copia o envía; tu respuesta se guarda para el siguiente mensaje.");
   } catch (err) {
     mostrarEstado(err.message || "No se pudo generar.", true);
   } finally {
