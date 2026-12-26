@@ -15,7 +15,7 @@ const HOST = "0.0.0.0";
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 
-// Opcional: si en Render pones TARGET_CONTACT=daniela, solo acepta mensajes de ese contacto
+// Opcional: si defines TARGET_CONTACT, solo acepta mensajes de ese contacto
 const TARGET_CONTACT = (process.env.TARGET_CONTACT || "").trim().toLowerCase();
 
 const TEXT_MODELS = [
@@ -37,7 +37,7 @@ const MEDIA_MODELS = [
 ];
 
 const ENABLE_RESEARCH = process.env.ENABLE_RESEARCH !== "0";
-const MAX_BODY = 50 * 1024 * 1024; // 50 MB para multimedia
+const MAX_BODY = 50 * 1024 * 1024; // 50 MB
 
 let HUMANIZER_PROMPT = "";
 try {
@@ -476,7 +476,7 @@ async function handleAssist(req, res) {
   }
 }
 
-// Recibe mensajes desde MacroDroid o Baileys
+// Recibe mensajes desde MacroDroid, Tasker o Baileys
 async function handleIncoming(req, res) {
   let data;
   try {
@@ -485,8 +485,9 @@ async function handleIncoming(req, res) {
     return sendJson(res, err.status || 400, { error: err.message });
   }
 
-  const from = String(data.from || "").trim();
-  const text = String(data.text || "").trim();
+  const from = String(data.from || data.title || "").trim();
+  const text = String(data.text || data.message || data.msg || "").trim();
+
   if (!from || !text) {
     return sendJson(res, 400, { error: "Faltan 'from' y 'text'." });
   }
@@ -495,8 +496,11 @@ async function handleIncoming(req, res) {
     return sendJson(res, 200, { ignored: true, reason: "No es el contacto objetivo." });
   }
 
+  const lastId = inbox.length ? inbox[inbox.length - 1].id : 0;
+  const id = Math.max(Date.now(), lastId + 1);
+
   const item = {
-    id: Date.now() + seq++,
+    id,
     from,
     jid: String(data.jid || ""),
     text,
@@ -506,9 +510,15 @@ async function handleIncoming(req, res) {
   };
 
   inbox.push(item);
-  if (inbox.length > 50) inbox.shift();
+  if (inbox.length > 100) inbox.shift();
 
   sendJson(res, 200, { ok: true, item });
+}
+
+// Vaciar bandeja manualmente si hace falta
+async function handleClearInbox(req, res) {
+  inbox.length = 0;
+  sendJson(res, 200, { ok: true, cleared: true });
 }
 
 // Autorización explícita de envío (para puente local opcional)
@@ -563,6 +573,11 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/api/inbox") {
     sendJson(res, 200, { inbox, target: TARGET_CONTACT });
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/inbox/clear") {
+    await handleClearInbox(req, res);
     return;
   }
 
