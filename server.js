@@ -15,7 +15,9 @@ const HOST = "0.0.0.0";
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 
-// Modelos de texto directo (evitan los modelos que devuelven content vacío por razonamiento)
+// Opcional: si en Render pones TARGET_CONTACT=daniela, solo acepta mensajes de ese contacto
+const TARGET_CONTACT = (process.env.TARGET_CONTACT || "").trim().toLowerCase();
+
 const TEXT_MODELS = [
   "google/gemma-4-26b-a4b-it:free",
   "google/gemma-2-9b-it:free",
@@ -26,30 +28,32 @@ const TEXT_MODELS = [
   "openrouter/free"
 ];
 
-// Modelos multimodales (imagen / audio / video)
 const MEDIA_MODELS = [
   "google/gemini-2.5-flash:free",
   "google/gemini-2.0-flash-exp:free",
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
   "google/gemma-4-26b-a4b-it:free",
-  "qwen/qwen2.5-vl-72b-instruct:free",
   "openrouter/free"
 ];
 
 const ENABLE_RESEARCH = process.env.ENABLE_RESEARCH !== "0";
-const MAX_BODY = 50 * 1024 * 1024; // 50 MB para multimedia en base64
+const MAX_BODY = 50 * 1024 * 1024; // 50 MB para multimedia
 
-// --- CARGAR EL HUMANIZADOR ---
 let HUMANIZER_PROMPT = "";
 try {
   HUMANIZER_PROMPT = fs
     .readFileSync(path.join(__dirname, "humanizador.md"), "utf8")
     .trim();
   console.log("✅ Archivo humanizador.md cargado con éxito.");
-} catch (err) {
+} catch {
   console.log("⚠️ No se encontró humanizador.md. Usando reglas por defecto.");
   HUMANIZER_PROMPT = "No uses lenguaje de IA. Escribe como un humano en un chat.";
 }
+
+// Bandeja de entrada y cola de salida (en memoria)
+const inbox = [];
+const outbox = [];
+let seq = 1;
 
 const TONES = new Set([
   "natural", "breve", "formal", "cercano", "disculpa",
@@ -85,11 +89,7 @@ function readJsonBody(req) {
       size += chunk.length;
       if (size > MAX_BODY) {
         tooLarge = true;
-        reject(
-          Object.assign(new Error("El archivo es demasiado grande (máx 50MB)."), {
-            status: 413,
-          })
-        );
+        reject(Object.assign(new Error("El archivo es demasiado grande (máx 50MB)."), { status: 413 }));
         return;
       }
       chunks.push(chunk);
@@ -180,7 +180,7 @@ const TONE_GUIDE = `Guía de tono:
 
 function buildPrompt(opts) {
   const {
-    incoming, situation, goal, tone, n, styleExamples, sources,
+    incoming, situation, goal, tone, styleExamples, sources,
     explain, teach, chatContext, memoriaTemporal, modoChivo, contacto, media
   } = opts;
 
@@ -218,10 +218,8 @@ function buildPrompt(opts) {
 
   const situationBlock = situation ? `Contexto: ${situation}` : "";
   const goalBlock = goal ? `Objetivo: ${goal}` : "";
-
   const sourcesBlock = sources?.length
-    ? "Info web:\n" +
-      sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.snippet}`).join("\n")
+    ? "Info web:\n" + sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.snippet}`).join("\n")
     : "";
 
   const teachBlock = teach
@@ -331,18 +329,16 @@ function parseModelOutput(text, wantExplain, wantTeach) {
 
 async function handleAssist(req, res) {
   if (!OPENROUTER_API_KEY) {
-    sendJson(res, 500, {
+    return sendJson(res, 500, {
       error: "Falta OPENROUTER_API_KEY. Configúrala en las variables de entorno de Render.",
     });
-    return;
   }
 
   let data;
   try {
     data = await readJsonBody(req);
   } catch (err) {
-    sendJson(res, err.status || 400, { error: err.message });
-    return;
+    return sendJson(res, err.status || 400, { error: err.message });
   }
 
   const incoming = String(data.incoming || "").trim();
@@ -358,9 +354,6 @@ async function handleAssist(req, res) {
   const hasMedia = Boolean(data.media && data.media.base64 && data.media.mime);
   const media = hasMedia ? data.media : null;
 
-  let n = Number(data.n) || 3;
-  n = Math.max(1, Math.min(5, Math.trunc(n)));
-
   const wantExplain = Boolean(data.explain);
   const wantTeach = Boolean(data.teach);
   const wantResearch = Boolean(data.research);
@@ -370,8 +363,7 @@ async function handleAssist(req, res) {
     : [];
 
   if (!incoming && !media) {
-    sendJson(res, 400, { error: "Falta el mensaje entrante o un archivo multimedia." });
-    return;
+    return sendJson(res, 400, { error: "Falta el mensaje entrante o un archivo multimedia." });
   }
 
   let sources = [];
@@ -389,7 +381,6 @@ async function handleAssist(req, res) {
     situation,
     goal,
     tone,
-    n,
     styleExamples,
     sources,
     explain: wantExplain,
@@ -436,7 +427,7 @@ async function handleAssist(req, res) {
       if (apiResponse.status === 429) {
         rateLimited = true;
         lastError = "Límite de peticiones alcanzado (429).";
-        break; // No seguir intentando para no quemar más cuota
+        break;
       }
 
       if (!apiResponse.ok) {
@@ -472,10 +463,9 @@ async function handleAssist(req, res) {
       ? "Los modelos multimodales no devolvieron texto. Prueba con un archivo más pequeño o intenta de nuevo."
       : "OpenRouter no devolvió texto. Intenta de nuevo en unos segundos.";
 
-    sendJson(res, 500, {
+    return sendJson(res, 500, {
       error: lastError ? `${prefijo} (${lastError})` : prefijo,
     });
-    return;
   }
 
   try {
@@ -484,6 +474,73 @@ async function handleAssist(req, res) {
   } catch (err) {
     sendJson(res, 500, { error: `Error procesando la respuesta: ${err.message}` });
   }
+}
+
+// Recibe mensajes desde MacroDroid o Baileys
+async function handleIncoming(req, res) {
+  let data;
+  try {
+    data = await readJsonBody(req);
+  } catch (err) {
+    return sendJson(res, err.status || 400, { error: err.message });
+  }
+
+  const from = String(data.from || "").trim();
+  const text = String(data.text || "").trim();
+  if (!from || !text) {
+    return sendJson(res, 400, { error: "Faltan 'from' y 'text'." });
+  }
+
+  if (TARGET_CONTACT && !from.toLowerCase().includes(TARGET_CONTACT)) {
+    return sendJson(res, 200, { ignored: true, reason: "No es el contacto objetivo." });
+  }
+
+  const item = {
+    id: Date.now() + seq++,
+    from,
+    jid: String(data.jid || ""),
+    text,
+    time: new Date().toISOString(),
+    mime: data.mime || null,
+    base64: data.base64 || null,
+  };
+
+  inbox.push(item);
+  if (inbox.length > 50) inbox.shift();
+
+  sendJson(res, 200, { ok: true, item });
+}
+
+// Autorización explícita de envío (para puente local opcional)
+async function handleApproveSend(req, res) {
+  let data;
+  try {
+    data = await readJsonBody(req);
+  } catch (err) {
+    return sendJson(res, err.status || 400, { error: err.message });
+  }
+
+  if (data.confirm !== "SI_ENVIAR") {
+    return sendJson(res, 403, { error: "Falta autorización explícita (confirm: SI_ENVIAR)." });
+  }
+
+  const to = String(data.to || data.toJid || "").trim();
+  const text = String(data.text || "").trim();
+  if (!to || !text) {
+    return sendJson(res, 400, { error: "Faltan destinatario o texto." });
+  }
+
+  const out = {
+    id: Date.now() + seq++,
+    to,
+    toJid: String(data.toJid || ""),
+    text,
+    approvedAt: new Date().toISOString(),
+    status: "pending_bridge",
+  };
+
+  outbox.push(out);
+  sendJson(res, 200, { ok: true, out });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -499,6 +556,28 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === "POST" && url.pathname === "/api/incoming") {
+    await handleIncoming(req, res);
+    return;
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/inbox") {
+    sendJson(res, 200, { inbox, target: TARGET_CONTACT });
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/approve-send") {
+    await handleApproveSend(req, res);
+    return;
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/outbox") {
+    const pending = outbox.filter((o) => o.status === "pending_bridge");
+    pending.forEach((o) => (o.status = "delivered_to_bridge"));
+    sendJson(res, 200, { outbox: pending });
+    return;
+  }
+
   sendJson(res, 404, { error: "No encontrado" });
 });
 
@@ -506,6 +585,7 @@ server.listen(PORT, HOST, () => {
   console.log(`\n=========================================`);
   console.log(`✅ Asistente multimodal activo en Render.`);
   console.log(`Puerto: ${PORT}`);
+  console.log(`Contacto objetivo: ${TARGET_CONTACT || "cualquiera"}`);
   console.log(`=========================================\n`);
   if (!OPENROUTER_API_KEY) {
     console.warn("⚠️ FALTA LA CLAVE API DE OPENROUTER.");
