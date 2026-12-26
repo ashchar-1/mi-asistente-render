@@ -1,5 +1,5 @@
-const CHAT_STORAGE_KEY = "asistente_chat_context";
-const MEMORIA_STORAGE_KEY = "asistente_memoria_temporal";
+const CHAT_STORAGE_KEY = "asistente_chat_context_v7";
+const MEMORIA_STORAGE_KEY = "asistente_memoria_temporal_v7";
 
 const formulario = document.getElementById("formulario");
 const incoming = document.getElementById("incoming");
@@ -23,14 +23,22 @@ const btnLimpiarChat = document.getElementById("btnLimpiarChat");
 const mediaFile = document.getElementById("mediaFile");
 const mediaPreview = document.getElementById("mediaPreview");
 
-const chkMemoria = document.getElementById("chkMemoria");
 const memoriaDisplay = document.getElementById("memoriaDisplay");
 const btnLimpiarMemoria = document.getElementById("btnLimpiarMemoria");
-let memoriaTemporal = sessionStorage.getItem(MEMORIA_STORAGE_KEY) || "";
 
-let mediaData = null; // { base64, mime }
+let memoriaTemporal = localStorage.getItem(MEMORIA_STORAGE_KEY) || "";
+let mediaData = null;
+let lastInboxId = 0;
+
+function guardarMemoria() {
+  try {
+    localStorage.setItem(MEMORIA_STORAGE_KEY, memoriaTemporal);
+  } catch {}
+  actualizarMemoriaDisplay();
+}
 
 function actualizarMemoriaDisplay() {
+  if (!memoriaDisplay) return;
   if (memoriaTemporal.trim() === "") {
     memoriaDisplay.textContent = "(Vacía)";
   } else {
@@ -39,103 +47,152 @@ function actualizarMemoriaDisplay() {
   }
 }
 
-btnLimpiarMemoria.addEventListener("click", () => {
-  memoriaTemporal = "";
-  sessionStorage.removeItem(MEMORIA_STORAGE_KEY);
-  actualizarMemoriaDisplay();
-});
+function agregarAMemoria(linea) {
+  const limpio = linea.trim();
+  if (!limpio) return;
+  if (memoriaTemporal && !memoriaTemporal.endsWith("\n")) memoriaTemporal += "\n";
+  memoriaTemporal += limpio;
+  guardarMemoria();
+}
 
-if (localStorage.getItem(CHAT_STORAGE_KEY)) chatContext.value = localStorage.getItem(CHAT_STORAGE_KEY);
+if (btnLimpiarMemoria) {
+  btnLimpiarMemoria.addEventListener("click", () => {
+    if (confirm("¿Vaciar la secuencia actual?")) {
+      memoriaTemporal = "";
+      guardarMemoria();
+    }
+  });
+}
+
+if (localStorage.getItem(CHAT_STORAGE_KEY) && chatContext) {
+  chatContext.value = localStorage.getItem(CHAT_STORAGE_KEY);
+}
 actualizarMemoriaDisplay();
 
-// --- IMPORTAR CHAT BASE ---
-chatFile.addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  if (file.size > 4.5 * 1024 * 1024) {
-    alert("El archivo supera los 4.5 MB.");
-    chatFile.value = "";
-    return;
-  }
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    chatContext.value = e.target.result;
-    try { localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value); } catch {}
-    alert("Chat base importado.");
-  };
-  reader.readAsText(file);
-});
+// --- CHAT BASE (SOLO UNA VEZ) ---
+if (chatFile) {
+  chatFile.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 4.5 * 1024 * 1024) {
+      alert("El archivo supera los 4.5 MB.");
+      chatFile.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      chatContext.value = ev.target.result;
+      try {
+        localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value);
+      } catch {}
+      alert("Chat base guardado. Ya no necesitas volver a subirlo cada vez.");
+    };
+    reader.readAsText(file);
+  });
+}
 
-chatContext.addEventListener("input", () => {
-  try { localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value); } catch {}
-});
+if (chatContext) {
+  chatContext.addEventListener("input", () => {
+    try {
+      localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value);
+    } catch {}
+  });
+}
 
-btnLimpiarChat.addEventListener("click", () => {
-  if (confirm("¿Borrar historial base?")) {
-    chatContext.value = "";
-    chatFile.value = "";
-    localStorage.removeItem(CHAT_STORAGE_KEY);
-  }
-});
+if (btnLimpiarChat) {
+  btnLimpiarChat.addEventListener("click", () => {
+    if (confirm("¿Borrar chat base?")) {
+      chatContext.value = "";
+      chatFile.value = "";
+      localStorage.removeItem(CHAT_STORAGE_KEY);
+    }
+  });
+}
 
-// --- MULTIMEDIA (FOTO / AUDIO / VIDEO) ---
-mediaFile.addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  if (!file) {
-    mediaData = null;
-    mediaPreview.replaceChildren();
-    return;
-  }
-
-  // Límite práctico ~20MB para evitar colapsar Render gratis
-  if (file.size > 20 * 1024 * 1024) {
-    alert("El archivo multimedia supera los 20 MB. Usa uno más pequeño.");
-    mediaFile.value = "";
-    return;
-  }
-
-  const reader = new FileReader();
-  reader.onload = () => {
-    const dataUrl = reader.result;
-    const base64 = dataUrl.split(",")[1];
-    mediaData = { base64, mime: file.type, name: file.name };
-
-    mediaPreview.replaceChildren();
-    const box = document.createElement("div");
-    box.className = "media-item";
-
-    if (file.type.startsWith("image/")) {
-      const img = document.createElement("img");
-      img.src = dataUrl;
-      box.appendChild(img);
-    } else if (file.type.startsWith("video/")) {
-      const vid = document.createElement("video");
-      vid.src = dataUrl;
-      vid.controls = true;
-      box.appendChild(vid);
-    } else if (file.type.startsWith("audio/")) {
-      const aud = document.createElement("audio");
-      aud.src = dataUrl;
-      aud.controls = true;
-      box.appendChild(aud);
+// --- MULTIMEDIA ---
+if (mediaFile) {
+  mediaFile.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) {
+      mediaData = null;
+      mediaPreview.replaceChildren();
+      return;
     }
 
-    const btnQuitar = document.createElement("button");
-    btnQuitar.type = "button";
-    btnQuitar.className = "btn-mini";
-    btnQuitar.textContent = "Quitar archivo";
-    btnQuitar.addEventListener("click", () => {
-      mediaData = null;
+    if (file.size > 20 * 1024 * 1024) {
+      alert("El archivo supera los 20 MB.");
       mediaFile.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      const base64 = dataUrl.split(",")[1];
+      mediaData = { base64, mime: file.type, name: file.name };
+
       mediaPreview.replaceChildren();
-    });
+      const box = document.createElement("div");
+      box.className = "media-item";
 
-    box.appendChild(btnQuitar);
-    mediaPreview.appendChild(box);
-  };
-  reader.readAsDataURL(file);
-});
+      if (file.type.startsWith("image/")) {
+        const img = document.createElement("img");
+        img.src = dataUrl;
+        box.appendChild(img);
+      } else if (file.type.startsWith("video/")) {
+        const vid = document.createElement("video");
+        vid.src = dataUrl;
+        vid.controls = true;
+        box.appendChild(vid);
+      } else if (file.type.startsWith("audio/")) {
+        const aud = document.createElement("audio");
+        aud.src = dataUrl;
+        aud.controls = true;
+        box.appendChild(aud);
+      }
 
+      const btnQuitar = document.createElement("button");
+      btnQuitar.type = "button";
+      btnQuitar.className = "btn-mini";
+      btnQuitar.textContent = "Quitar archivo";
+      btnQuitar.addEventListener("click", () => {
+        mediaData = null;
+        mediaFile.value = "";
+        mediaPreview.replaceChildren();
+      });
+
+      box.appendChild(btnQuitar);
+      mediaPreview.appendChild(box);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// --- POLLING BANDEJA (MACRODROID) ---
+async function pollInbox() {
+  try {
+    const r = await fetch("/api/inbox");
+    if (!r.ok) return;
+    const d = await r.json();
+    if (!d.inbox || !d.inbox.length) return;
+
+    const last = d.inbox[d.inbox.length - 1];
+    if (last.id > lastInboxId) {
+      lastInboxId = last.id;
+
+      // Solo rellena el mensaje y el contacto; NO lo envía ni duplica en memoria
+      if (incoming) incoming.value = last.text || "";
+      if (contacto && !contacto.value.trim() && last.from) {
+        contacto.value = last.from;
+      }
+    }
+  } catch {}
+}
+
+setInterval(pollInbox, 5000);
+pollInbox();
+
+// --- CHIPS ---
 document.querySelectorAll(".chip[data-instruccion]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const instruccion = btn.dataset.instruccion || "";
@@ -152,14 +209,45 @@ function mostrarEstado(msg, esError = false) {
 }
 
 async function copiar(texto) {
-  try { await navigator.clipboard.writeText(texto); }
-  catch {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch {
     const a = document.createElement("textarea");
     a.value = texto;
     document.body.appendChild(a);
     a.select();
     document.execCommand("copy");
     a.remove();
+  }
+}
+
+function obtenerTelefonoLimpio() {
+  const raw = (contacto?.value || "").trim();
+  const soloDigitos = raw.replace(/[^\d]/g, "");
+  return soloDigitos.length >= 7 ? soloDigitos : "";
+}
+
+function enviarWhatsApp(texto) {
+  const tel = obtenerTelefonoLimpio();
+  const url = tel
+    ? `https://wa.me/${tel}?text=${encodeURIComponent(texto)}`
+    : `https://wa.me/?text=${encodeURIComponent(texto)}`;
+  window.open(url, "_blank");
+}
+
+function enviarTelegram(texto) {
+  const url = `https://t.me/share/url?url=&text=${encodeURIComponent(texto)}`;
+  window.open(url, "_blank");
+}
+
+async function compartirNativo(texto) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ text: texto });
+    } catch {}
+  } else {
+    await copiar(texto);
+    alert("Texto copiado al portapapeles.");
   }
 }
 
@@ -179,59 +267,70 @@ function tarjeta(titulo, contenido, extra = null, clase = "") {
 }
 
 function tarjetaBorrador(borrador, i) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.textContent = `Copiar borrador ${i + 1}`;
-  btn.addEventListener("click", async () => {
+  const cont = document.createElement("div");
+  cont.className = "acciones-borrador";
+
+  const btnCopiar = document.createElement("button");
+  btnCopiar.type = "button";
+  btnCopiar.textContent = "Copiar";
+  btnCopiar.addEventListener("click", async () => {
     await copiar(borrador);
-    btn.textContent = "Copiado ✅";
-    setTimeout(() => (btn.textContent = `Copiar borrador ${i + 1}`), 1200);
+    btnCopiar.textContent = "Copiado ✅";
+    setTimeout(() => (btnCopiar.textContent = "Copiar"), 1200);
   });
-  return tarjeta(`Borrador ${i + 1}`, borrador, btn);
+
+  const btnWA = document.createElement("button");
+  btnWA.type = "button";
+  btnWA.className = "btn-wa";
+  btnWA.textContent = "WhatsApp";
+  btnWA.addEventListener("click", () => enviarWhatsApp(borrador));
+
+  const btnTG = document.createElement("button");
+  btnTG.type = "button";
+  btnTG.className = "btn-tg";
+  btnTG.textContent = "Telegram";
+  btnTG.addEventListener("click", () => enviarTelegram(borrador));
+
+  const btnShare = document.createElement("button");
+  btnShare.type = "button";
+  btnShare.textContent = "Compartir";
+  btnShare.addEventListener("click", () => compartirNativo(borrador));
+
+  const btnUsado = document.createElement("button");
+  btnUsado.type = "button";
+  btnUsado.className = "btn-usado";
+  btnUsado.textContent = "✅ Usé este";
+  btnUsado.addEventListener("click", () => {
+    agregarAMemoria(`Yo: ${borrador}`);
+    btnUsado.textContent = "Guardado ✅";
+    btnUsado.disabled = true;
+  });
+
+  cont.append(btnCopiar, btnWA, btnTG, btnShare, btnUsado);
+  return tarjeta(`Borrador ${i + 1}`, borrador, cont);
 }
 
 formulario.addEventListener("submit", async (e) => {
   e.preventDefault();
+
   let texto = incoming.value.trim();
   const rawChat = chatContext.value.trim();
 
-  // Si no hay texto pero hay multimedia, permitir enviar solo multimedia
   if (!texto && mediaData) {
     texto = "(Adjunto multimedia)";
   }
 
-  // Auto-respuesta usando memoria o chat importado
   if (!texto && !mediaData) {
-    if (memoriaTemporal) {
-      const lineas = memoriaTemporal.split("\n").filter((l) => l.trim() !== "");
-      texto = lineas.slice(-1)[0] || "";
-    } else if (rawChat) {
-      const lineas = rawChat.split("\n").filter((l) => l.trim() !== "");
-      texto = lineas.slice(-4).join("\n");
-    }
-  }
-
-  if (!texto && !mediaData) {
-    mostrarEstado("Pega un mensaje, adjunta un archivo o importa un chat primero.", true);
+    mostrarEstado("Pega el nuevo mensaje, adjunta un archivo o espera uno de MacroDroid.", true);
     return;
   }
 
-  // Guardar en memoria temporal
-  if (chkMemoria.checked && (incoming.value.trim() !== "" || mediaData)) {
-    const etiquetaMedia = mediaData ? `[Multimedia ${mediaData.mime}] ` : "";
-    const entrada = `${etiquetaMedia}${incoming.value.trim()}`.trim();
-
-    if (memoriaTemporal && !memoriaTemporal.endsWith("\n")) memoriaTemporal += "\n";
-    memoriaTemporal += entrada;
-    sessionStorage.setItem(MEMORIA_STORAGE_KEY, memoriaTemporal);
-    actualizarMemoriaDisplay();
-
-    incoming.value = "";
-  }
+  const etiquetaMedia = mediaData ? `[Multimedia ${mediaData.mime}] ` : "";
+  agregarAMemoria(`Contacto: ${etiquetaMedia}${incoming.value.trim() || "(multimedia)"}`);
 
   btnGenerar.disabled = true;
   resultados.replaceChildren();
-  mostrarEstado(mediaData ? "Analizando archivo multimedia y generando..." : "Generando...");
+  mostrarEstado(mediaData ? "Analizando archivo y generando..." : "Generando...");
 
   const chatRecortado = rawChat.length > 15000 ? rawChat.slice(-15000) : rawChat;
 
@@ -251,7 +350,7 @@ formulario.addEventListener("submit", async (e) => {
         research: research.checked,
         modoChivo: modoChivo.checked,
         chatContext: chatRecortado,
-        memoriaTemporal: memoriaTemporal,
+        memoriaTemporal,
         media: mediaData,
       }),
     });
@@ -259,10 +358,21 @@ formulario.addEventListener("submit", async (e) => {
     const datos = await res.json();
     if (!res.ok) throw new Error(datos.error || "Error desconocido.");
 
-    if (datos.analysis) resultados.appendChild(tarjeta("Análisis de la situación", datos.analysis));
-    (datos.drafts || []).forEach((b, i) => resultados.appendChild(tarjetaBorrador(b, i)));
-    if (datos.lesson) resultados.appendChild(tarjeta("🎓 Cómo responder bien aquí", datos.lesson, null, "leccion"));
-    if (datos.explanation) resultados.appendChild(tarjeta("Por qué funciona", datos.explanation));
+    if (datos.analysis) {
+      resultados.appendChild(tarjeta("Análisis de la situación", datos.analysis));
+    }
+
+    (datos.drafts || []).forEach((b, i) => {
+      resultados.appendChild(tarjetaBorrador(b, i));
+    });
+
+    if (datos.lesson) {
+      resultados.appendChild(tarjeta("🎓 Cómo responder bien aquí", datos.lesson, null, "leccion"));
+    }
+
+    if (datos.explanation) {
+      resultados.appendChild(tarjeta("Por qué funciona", datos.explanation));
+    }
 
     if (Array.isArray(datos.sources) && datos.sources.length) {
       const ul = document.createElement("ul");
@@ -279,7 +389,12 @@ formulario.addEventListener("submit", async (e) => {
       resultados.appendChild(tarjeta("Fuentes consultadas", null, ul));
     }
 
-    mostrarEstado("Listo. Revisa, copia y envía tú mismo.");
+    incoming.value = "";
+    mediaData = null;
+    mediaFile.value = "";
+    mediaPreview.replaceChildren();
+
+    mostrarEstado("Listo. Revisa, copia o envía con los botones.");
   } catch (err) {
     mostrarEstado(err.message || "No se pudo generar.", true);
   } finally {
