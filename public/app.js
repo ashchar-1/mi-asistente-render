@@ -29,6 +29,7 @@ const btnLimpiarMemoria = document.getElementById("btnLimpiarMemoria");
 let memoriaTemporal = localStorage.getItem(MEMORIA_STORAGE_KEY) || "";
 let mediaData = null;
 let lastInboxId = 0;
+let inboxInicializado = false;
 
 function guardarMemoria() {
   try {
@@ -176,20 +177,37 @@ async function pollInbox() {
     const d = await r.json();
     if (!d.inbox || !d.inbox.length) return;
 
-    const last = d.inbox[d.inbox.length - 1];
-    if (last.id > lastInboxId) {
-      lastInboxId = last.id;
+    // En el primer poll tras cargar la página, marcamos lo ya existente como leído
+    if (!inboxInicializado) {
+      inboxInicializado = true;
+      lastInboxId = d.inbox[d.inbox.length - 1].id;
+      return;
+    }
 
-      // Solo rellena el mensaje y el contacto; NO lo envía ni duplica en memoria
-      if (incoming) incoming.value = last.text || "";
-      if (contacto && !contacto.value.trim() && last.from) {
-        contacto.value = last.from;
-      }
+    const nuevos = d.inbox.filter((item) => item.id > lastInboxId);
+    if (!nuevos.length) return;
+
+    lastInboxId = nuevos[nuevos.length - 1].id;
+
+    // Une todos los mensajes nuevos que llegaron en ráfaga
+    const bloque = nuevos
+      .map((x) => (x.text || "").trim())
+      .filter(Boolean)
+      .join("\n");
+
+    if (bloque) {
+      const actual = incoming.value.trim();
+      incoming.value = actual ? `${actual}\n${bloque}` : bloque;
+    }
+
+    const ultimo = nuevos[nuevos.length - 1];
+    if (contacto && !contacto.value.trim() && ultimo.from) {
+      contacto.value = ultimo.from;
     }
   } catch {}
 }
 
-setInterval(pollInbox, 5000);
+setInterval(pollInbox, 4000);
 pollInbox();
 
 // --- CHIPS ---
