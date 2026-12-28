@@ -1,5 +1,6 @@
 const CHAT_STORAGE_KEY = "asistente_chat_context_v8";
 const MEMORIA_STORAGE_KEY = "asistente_memoria_temporal_v8";
+const LAST_ID_KEY = "asistente_last_inbox_id_v8";
 
 const formulario = document.getElementById("formulario");
 const incoming = document.getElementById("incoming");
@@ -23,9 +24,15 @@ const btnLimpiarChat = document.getElementById("btnLimpiarChat");
 const memoriaDisplay = document.getElementById("memoriaDisplay");
 const btnLimpiarMemoria = document.getElementById("btnLimpiarMemoria");
 
-let memoriaTemporal = localStorage.getItem(MEMORIA_STORAGE_KEY) || "";
+let memoriaTemporal = "";
+try {
+  memoriaTemporal = localStorage.getItem(MEMORIA_STORAGE_KEY) || "";
+} catch {}
+
 let lastInboxId = 0;
-let inboxInicializado = false;
+try {
+  lastInboxId = Number(localStorage.getItem(LAST_ID_KEY) || 0);
+} catch {}
 
 function guardarMemoria() {
   try {
@@ -61,7 +68,7 @@ if (btnLimpiarMemoria) {
   });
 }
 
-// Casilla para guardar manualmente lo que respondiste en WhatsApp
+// Casilla para guardar manualmente lo que respondiste directo en WhatsApp
 (function agregarRegistroManual() {
   if (!memoriaDisplay) return;
   const caja = memoriaDisplay.closest(".memoria-box") || memoriaDisplay.parentElement;
@@ -97,7 +104,7 @@ if (localStorage.getItem(CHAT_STORAGE_KEY) && chatContext) {
 }
 actualizarMemoriaDisplay();
 
-// --- CHAT BASE ---
+// --- IMPORTAR CHAT BASE ---
 if (chatFile) {
   chatFile.addEventListener("change", (e) => {
     const file = e.target.files[0];
@@ -110,7 +117,9 @@ if (chatFile) {
     const reader = new FileReader();
     reader.onload = (ev) => {
       chatContext.value = ev.target.result;
-      try { localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value); } catch {}
+      try {
+        localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value);
+      } catch {}
       alert("Chat base guardado. No hace falta volver a subirlo.");
     };
     reader.readAsText(file);
@@ -119,7 +128,9 @@ if (chatFile) {
 
 if (chatContext) {
   chatContext.addEventListener("input", () => {
-    try { localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value); } catch {}
+    try {
+      localStorage.setItem(CHAT_STORAGE_KEY, chatContext.value);
+    } catch {}
   });
 }
 
@@ -141,16 +152,19 @@ async function pollInbox() {
     const d = await r.json();
     if (!d.inbox || !d.inbox.length) return;
 
-    if (!inboxInicializado) {
-      inboxInicializado = true;
-      lastInboxId = d.inbox[d.inbox.length - 1].id;
-      return;
+    // Si no hay ID guardado (primera vez o navegador limpio),
+    // aceptamos mensajes recientes de los últimos 3 minutos
+    if (!lastInboxId) {
+      lastInboxId = Date.now() - 3 * 60 * 1000;
     }
 
     const nuevos = d.inbox.filter((item) => item.id > lastInboxId);
     if (!nuevos.length) return;
 
     lastInboxId = nuevos[nuevos.length - 1].id;
+    try {
+      localStorage.setItem(LAST_ID_KEY, String(lastInboxId));
+    } catch {}
 
     const entrantes = [];
     for (const item of nuevos) {
@@ -181,7 +195,7 @@ async function pollInbox() {
 setInterval(pollInbox, 4000);
 pollInbox();
 
-// --- CHIPS ---
+// --- CHIPS DE INSTRUCCIONES ---
 document.querySelectorAll(".chip[data-instruccion]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const instruccion = btn.dataset.instruccion || "";
@@ -198,8 +212,9 @@ function mostrarEstado(msg, esError = false) {
 }
 
 async function copiar(texto) {
-  try { await navigator.clipboard.writeText(texto); }
-  catch {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch {
     const a = document.createElement("textarea");
     a.value = texto;
     document.body.appendChild(a);
@@ -230,7 +245,9 @@ function enviarTelegram(texto) {
 
 async function compartirNativo(texto) {
   if (navigator.share) {
-    try { await navigator.share({ text: texto }); } catch {}
+    try {
+      await navigator.share({ text: texto });
+    } catch {}
   } else {
     await copiar(texto);
     alert("Texto copiado al portapapeles.");
@@ -268,7 +285,7 @@ function tarjetaBorrador(borrador, i) {
   let ultimoRegistrado = "";
 
   function registrarRespuesta(valor) {
-    const limpio = valor.trim();
+    const limpio = String(valor || "").trim();
     if (!limpio || limpio === ultimoRegistrado) return;
     agregarAMemoria(`Yo: ${limpio}`);
     ultimoRegistrado = limpio;
