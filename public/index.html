@@ -3,376 +3,94 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Asistente Pro</title>
+  <title>Asistente de respuestas</title>
   <link rel="stylesheet" href="/style.css">
 </head>
-<body data-theme="oscuro">
-  <div id="splash" class="splash">
-    <div class="splash-logo">A</div>
-    <h1>Asistente Pro</h1>
-    <p>Respuestas humanas, reglas y IA en tu bolsillo</p>
-    <button id="btnEnter" class="btn-primary">Toca para entrar</button>
-  </div>
+<body>
+  <main class="contenedor">
+    <header>
+      <h1>Asistente de respuestas</h1>
+      <p class="aviso">Sube el chat base una vez. Luego los mensajes nuevos entran solos o los pegas tú.</p>
+    </header>
 
-  <div id="backdrop" class="backdrop"></div>
+    <details class="panel">
+      <summary>📂 Chat Base para estilo (Solo una vez)</summary>
+      <p class="ayuda">Sube el .txt de WhatsApp (máx 4.5MB) para que aprenda tu jerga.</p>
+      <input type="file" id="chatFile" accept=".txt" class="file-input">
+      <textarea id="chatContext" rows="3" placeholder="O pega aquí un historial largo..."></textarea>
+      <button type="button" id="btnLimpiarChat" class="secundario">Vaciar estilo base</button>
+    </details>
 
-  <aside id="sidebar" class="sidebar">
-    <div class="brand">⚡ Asistente Pro</div>
-    <nav>
-      <a class="nav-link active" data-section="inicio" href="#inicio">🏠 Inicio</a>
-      <a class="nav-link" data-section="asistente" href="#asistente">💬 Asistente</a>
-      <a class="nav-link" data-section="chats" href="#chats">👥 Chats</a>
-      <a class="nav-link" data-section="reglas" href="#reglas">⚙️ Reglas</a>
-      <a class="nav-link" data-section="ia" href="#ia">🧠 IA</a>
-      <a class="nav-link" data-section="simulador" href="#simulador">🧪 Simulador</a>
-      <a class="nav-link" data-section="registro" href="#registro">📜 Registro</a>
-      <a class="nav-link" data-section="config" href="#config">🔧 Configuraciones</a>
-      <a class="nav-link" data-section="ayuda" href="#ayuda">❓ Ayuda</a>
-      <a class="nav-link" data-section="acerca" href="#acerca">ℹ️ Acerca de</a>
-    </nav>
-  </aside>
+    <form id="formulario">
+      <label for="contacto">Contacto específico (Opcional)</label>
+      <input type="text" id="contacto" maxlength="200" placeholder="Ej: Daniela, Josee...">
 
-  <header class="topbar">
-    <button id="btnMenu" class="icon-btn">☰</button>
-    <div class="top-title">Asistente Pro</div>
-    <span id="headerStatus" class="pill">Motor activo</span>
-    <button id="btnGear" class="icon-btn">⚙️</button>
-  </header>
+      <label for="incoming" style="margin-top:12px;">Nuevo mensaje recibido</label>
+      <textarea id="incoming" rows="4" maxlength="4000" placeholder="Pega aquí el mensaje que te llegó..."></textarea>
 
-  <main class="content">
-    <!-- INICIO -->
-    <section id="sec-inicio" class="section active">
-      <h2>Inicio</h2>
-      <div class="cards">
-        <div class="card"><span>Motor</span><strong id="statEngine">Activo</strong></div>
-        <div class="card"><span>Audiencia</span><strong id="statAudience">Todos</strong></div>
-        <div class="card"><span>Reglas</span><strong id="statRules">2 / 2</strong></div>
-        <div class="card"><span>IA</span><strong id="statIa">Gemini</strong></div>
+      <div class="memoria-box">
+        <div class="memoria-header">
+          <span>🧠 Secuencia actual (guardada en tu teléfono)</span>
+          <button type="button" id="btnLimpiarMemoria" class="btn-mini">Limpiar secuencia</button>
+        </div>
+        <div id="memoriaDisplay" class="memoria-display">(Vacía)</div>
       </div>
 
-      <div class="alert-box">
+      <div class="acciones-rapidas">
+        <span>Instrucciones:</span>
+        <button type="button" class="chip" data-instruccion="Investiga en la web y responde.">🔍 Investigar</button>
+        <button type="button" class="chip" data-instruccion="Busca información y contesta.">🔎 Buscar</button>
+        <button type="button" class="chip" data-instruccion="Responde sin investigar." data-research="off">✍️ Sin investigar</button>
+      </div>
+
+      <div class="fila">
         <div>
-          <strong>Escucha de notificaciones</strong>
-          <p>Configura MacroDroid (o app similar) para enviar cada mensaje a:</p>
-          <code id="incomingUrl">/api/incoming</code>
+          <label for="situation">Situación (quién es, qué pasa)</label>
+          <textarea id="situation" rows="2" maxlength="1000" placeholder="Ej: mi crush, estamos coqueteando..."></textarea>
         </div>
-        <button id="btnCopyIncoming" class="btn-ghost">Copiar URL</button>
-      </div>
-
-      <div class="quick-actions">
-        <button id="btnIrSim" class="btn-primary">🧪 Probar bot</button>
-        <button id="btnIrChats" class="btn-ghost">👥 Ver chats</button>
-      </div>
-
-      <h3>¿A quién responder?</h3>
-      <select id="inicioAudience">
-        <option value="todos">Todos</option>
-        <option value="mis_contactos">Mis contactos</option>
-        <option value="excepto">Mis contactos excepto…</option>
-        <option value="nadie">Nadie</option>
-      </select>
-
-      <h3>Canales activos</h3>
-      <div id="channelList" class="channels">
-        <label><input type="checkbox" data-channel="whatsapp"> WhatsApp</label>
-        <label><input type="checkbox" data-channel="whatsapp_business"> WhatsApp Business</label>
-        <label><input type="checkbox" data-channel="telegram"> Telegram</label>
-        <label><input type="checkbox" data-channel="instagram"> Instagram</label>
-        <label><input type="checkbox" data-channel="messenger"> Messenger</label>
-        <label><input type="checkbox" data-channel="signal"> Signal</label>
-      </div>
-    </section>
-
-    <!-- ASISTENTE -->
-    <section id="sec-asistente" class="section">
-      <h2>Asistente</h2>
-      <p class="hint">Los borradores son editables y no se envían solos.</p>
-
-      <details class="panel">
-        <summary>📂 Chat base para estilo (opcional)</summary>
-        <input type="file" id="chatFile" accept=".txt" class="file-input">
-        <textarea id="chatContext" rows="3" placeholder="O pega un historial largo..."></textarea>
-        <button type="button" id="btnLimpiarChat" class="btn-ghost">Vaciar chat base</button>
-      </details>
-
-      <form id="formulario">
-        <label for="contacto">Contacto específico</label>
-        <input type="text" id="contacto" maxlength="200" placeholder="Ej: Daniela, Josee...">
-
-        <label for="incoming" style="margin-top:12px;">Mensaje recibido</label>
-        <textarea id="incoming" rows="4" maxlength="4000" placeholder="Pega aquí el mensaje que te llegó..."></textarea>
-
-        <div class="memoria-box">
-          <div class="memoria-header">
-            <span>🧠 Secuencia actual</span>
-            <button type="button" id="btnLimpiarMemoria" class="btn-mini">Limpiar</button>
-          </div>
-          <div id="memoriaDisplay" class="memoria-display">(Vacía)</div>
-        </div>
-
-        <div class="acciones-rapidas">
-          <span>Instrucciones:</span>
-          <button type="button" class="chip" data-instruccion="Investiga en la web y responde.">🔍 Investigar</button>
-          <button type="button" class="chip" data-instruccion="Busca información y contesta.">🔎 Buscar</button>
-          <button type="button" class="chip" data-instruccion="Responde sin investigar." data-research="off">✍️ Sin investigar</button>
-        </div>
-
-        <div class="row2">
-          <div>
-            <label for="situation">Situación</label>
-            <textarea id="situation" rows="2" maxlength="1000" placeholder="Ej: mi crush, estamos coqueteando..."></textarea>
-          </div>
-          <div>
-            <label for="goal">Qué quieres lograr</label>
-            <textarea id="goal" rows="2" maxlength="500" placeholder="Ej: invitarla a salir..."></textarea>
-          </div>
-        </div>
-
-        <div class="row2">
-          <div>
-            <label for="tone">Tono</label>
-            <select id="tone">
-              <option value="natural">Natural</option>
-              <option value="breve">Breve</option>
-              <option value="formal">Formal</option>
-              <option value="cercano">Cercano</option>
-              <option value="coqueto">Coqueto 😏</option>
-              <option value="indirectas">Con indirectas 🌙</option>
-              <option value="disculpa">Disculpa</option>
-              <option value="ocupado">Ocupado</option>
-              <option value="firme">Firme</option>
-              <option value="empatico">Empático</option>
-            </select>
-          </div>
-          <div>
-            <label for="n">Borradores</label>
-            <select id="n">
-              <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="checks">
-          <label><input type="checkbox" id="modoChivo" checked> 🧢 Modo Chivo 21</label>
-          <label><input type="checkbox" id="teach" checked> 🎓 Enséñame</label>
-          <label><input type="checkbox" id="explain"> Explicarme</label>
-          <label><input type="checkbox" id="research"> Investigar web</label>
-        </div>
-
-        <button type="submit" id="btnGenerar" class="btn-primary">Analizar y generar</button>
-        <p id="estado" class="estado" role="status"></p>
-        <div id="autoBanner" class="auto-banner hidden"></div>
-        <div id="resultados" class="resultados"></div>
-      </form>
-    </section>
-
-    <!-- CHATS -->
-    <section id="sec-chats" class="section">
-      <h2>Chats</h2>
-      <div class="tabs">
-        <button class="tab active" data-tab="excluidos">Excluidos</button>
-        <button class="tab" data-tab="cooldown">Cooldown</button>
-      </div>
-      <div class="row2">
-        <input type="text" id="chatSearch" placeholder="Buscar contacto...">
-        <div class="inline">
-          <input type="text" id="chatAddInput" placeholder="Añadir contacto...">
-          <button id="btnChatAdd" class="btn-ghost">＋</button>
-        </div>
-      </div>
-      <div class="quick-actions">
-        <button id="btnConnectAgenda" class="btn-ghost">Conectar agenda (chat base)</button>
-        <button id="btnSelectAllChats" class="btn-ghost">Seleccionar todo</button>
-        <button id="btnReloadChats" class="btn-ghost">Recargar</button>
-      </div>
-      <p id="chatsCounter" class="hint"></p>
-      <div id="chatsList" class="chats-list"></div>
-    </section>
-
-    <!-- REGLAS -->
-    <section id="sec-reglas" class="section">
-      <h2>Reglas</h2>
-      <p class="hint">Variables: <code>{nombre}</code>, <code>{hora}</code>, <code>{mensaje}</code></p>
-      <div id="rulesList" class="rules-list"></div>
-      <button id="btnNewRule" class="btn-primary">＋ Nueva regla</button>
-
-      <form id="ruleForm" class="panel hidden" style="margin-top:14px;">
-        <input type="hidden" id="ruleId">
-        <label>Nombre</label>
-        <input type="text" id="ruleName" placeholder="Ej: Saludo rápido">
-        <label>Palabras clave (separadas por coma)</label>
-        <input type="text" id="ruleKeywords" placeholder="hola,buenas,hey">
-        <label class="check-inline"><input type="checkbox" id="ruleUseAI"> Generar respuesta con IA</label>
-        <label>Texto fijo (si no usa IA)</label>
-        <textarea id="ruleText" rows="2" placeholder="¡hola {nombre}! ¿cómo estás?"></textarea>
-        <label>Respaldo</label>
-        <textarea id="ruleFallback" rows="2" placeholder="Hola {nombre} 👋"></textarea>
-        <div class="quick-actions">
-          <button type="submit" id="btnRuleSave" class="btn-primary">Guardar regla</button>
-          <button type="button" id="btnRuleCancel" class="btn-ghost">Cancelar</button>
-        </div>
-      </form>
-    </section>
-
-    <!-- IA -->
-    <section id="sec-ia" class="section">
-      <h2>IA · Personalidad</h2>
-      <label>Contexto del usuario (máx 500)</label>
-      <textarea id="iaContext" rows="3" maxlength="500" placeholder="Quién eres, tu rol, disponibilidad..."></textarea>
-      <label>Estilo de respuesta</label>
-      <select id="iaStyle">
-        <option value="por_defecto">Por defecto</option>
-        <option value="conciso">Conciso</option>
-        <option value="socratico">Socrático</option>
-        <option value="formal">Formal</option>
-      </select>
-      <label>Instrucción de voz (máx 4000)</label>
-      <textarea id="iaVoice" rows="4" maxlength="4000" placeholder="Cómo quieres sonar: jerga, muletillas, tono..."></textarea>
-      <div class="checks">
-        <label><input type="checkbox" id="iaKeep"> Mantener contexto</label>
-        <label><input type="checkbox" id="iaChivo"> 🧢 Modo Chivo 21</label>
-      </div>
-      <label>Borradores automáticos por mensaje</label>
-      <select id="iaDrafts">
-        <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option>
-      </select>
-      <p class="hint" id="iaHumanizer">Humanizador: comprobando...</p>
-    </section>
-
-    <!-- SIMULADOR -->
-    <section id="sec-simulador" class="section">
-      <h2>Simulador</h2>
-      <div class="row2">
         <div>
-          <label>Canal</label>
-          <select id="simChannel">
-            <option value="whatsapp">WhatsApp</option>
-            <option value="whatsapp_business">WhatsApp Business</option>
-            <option value="telegram">Telegram</option>
-            <option value="instagram">Instagram</option>
+          <label for="goal">Qué quieres lograr / petición</label>
+          <textarea id="goal" rows="2" maxlength="500" placeholder="Ej: invitarla a salir, seguir la conversación..."></textarea>
+        </div>
+      </div>
+
+      <div class="fila">
+        <div>
+          <label for="tone">Tono</label>
+          <select id="tone">
+            <option value="natural">Natural</option>
+            <option value="breve">Breve</option>
+            <option value="formal">Formal</option>
+            <option value="cercano">Cercano</option>
+            <option value="coqueto">Coqueto 😏</option>
+            <option value="indirectas">Con indirectas 🌙</option>
+            <option value="disculpa">Disculpa</option>
+            <option value="ocupado">Ocupado</option>
+            <option value="firme">Firme</option>
+            <option value="empatico">Empático</option>
           </select>
         </div>
         <div>
-          <label>Remitente</label>
-          <input type="text" id="simFrom" value="Carlos">
+          <label for="n">Número de borradores</label>
+          <select id="n">
+            <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option>
+          </select>
         </div>
       </div>
-      <label class="check-inline"><input type="checkbox" id="simGroup"> Es un grupo</label>
-      <label>Mensaje entrante</label>
-      <textarea id="simText" rows="2" placeholder="Escribe un mensaje para probar las reglas..."></textarea>
-      <div class="quick-actions">
-        <button id="btnSimSend" class="btn-primary">Enviar al bot</button>
-        <button id="btnSimClear" class="btn-ghost">Limpiar chat</button>
-      </div>
-      <div id="simOutput" class="resultados"></div>
-    </section>
 
-    <!-- REGISTRO -->
-    <section id="sec-registro" class="section">
-      <h2>Registro</h2>
-      <div class="quick-actions">
-        <button id="btnClearLog" class="btn-ghost">Limpiar registro</button>
-      </div>
-      <p id="logCounter" class="hint"></p>
-      <div id="logList" class="log-list"></div>
-    </section>
-
-    <!-- CONFIGURACIONES -->
-    <section id="sec-config" class="section">
-      <h2>Configuraciones</h2>
-
-      <h3>Proveedor de IA</h3>
-      <div class="tabs" id="providerTabs">
-        <button class="tab" data-provider="gemini">Google Gemini</button>
-        <button class="tab" data-provider="openrouter">OpenRouter</button>
-        <button class="tab" data-provider="openai">OpenAI</button>
-        <button class="tab" data-provider="anthropic">Anthropic</button>
-        <button class="tab" data-provider="pollinations">Pollinations (gratis)</button>
+      <div class="checks">
+        <label style="color: #38bdf8; font-weight: bold;"><input type="checkbox" id="modoChivo" checked> 🧢 Modo Chivo 21</label>
+        <label><input type="checkbox" id="teach" checked> 🎓 Enséñame a responder</label>
+        <label><input type="checkbox" id="explain"> Explicarme</label>
+        <label><input type="checkbox" id="research"> Investigar web</label>
       </div>
 
-      <label>Modelo</label>
-      <input type="text" id="cfgModel" placeholder="gemini-2.0-flash">
-      <label>Base URL (opcional)</label>
-      <input type="text" id="cfgBaseUrl" placeholder="https://...">
-      <label>API Key (se guarda ofuscada en tu navegador)</label>
-      <div class="inline">
-        <input type="password" id="cfgApiKey" placeholder="Pega tu API key...">
-        <button type="button" id="btnToggleKey" class="btn-ghost">Ver</button>
-      </div>
-      <button type="button" id="btnTestAI" class="btn-ghost">Probar conexión con IA</button>
-      <p id="testAIResult" class="hint"></p>
+      <button type="submit" id="btnGenerar">Analizar y generar</button>
+      <p id="estado" class="estado" role="status"></p>
+    </form>
 
-      <h3>Generación</h3>
-      <label>Temperatura: <span id="cfgTempVal">0.6</span></label>
-      <input type="range" id="cfgTemp" min="0" max="2" step="0.1" value="0.6">
-      <label>Max tokens</label>
-      <input type="number" id="cfgMaxTokens" min="50" max="4096" value="700">
-      <label>Historial (líneas de contexto)</label>
-      <input type="number" id="cfgHistory" min="0" max="20" value="4">
-      <label>Mensaje de respaldo</label>
-      <input type="text" id="cfgFallback" maxlength="300" placeholder="Ahorita te respondo...">
-
-      <h3>Apariencia</h3>
-      <select id="cfgAppearance">
-        <option value="oscuro">Oscuro</option>
-        <option value="claro">Claro</option>
-        <option value="sistema">Sistema</option>
-      </select>
-
-      <h3>Cooldown y audiencia</h3>
-      <label>Cooldown global (segundos)</label>
-      <input type="number" id="cfgCooldown" min="0" max="3600" value="60">
-      <label>Alcance de audiencia</label>
-      <select id="cfgAudience">
-        <option value="todos">Todos</option>
-        <option value="mis_contactos">Mis contactos</option>
-        <option value="excepto">Mis contactos excepto…</option>
-        <option value="nadie">Nadie</option>
-      </select>
-
-      <h3>Sistema y respaldo</h3>
-      <p class="hint">URL para MacroDroid: <code id="cfgIncomingUrl">/api/incoming</code></p>
-      <button type="button" id="btnCopyIncoming2" class="btn-ghost">Copiar URL</button>
-      <div class="quick-actions">
-        <button type="button" id="btnExport" class="btn-ghost">Exportar JSON</button>
-        <label class="btn-ghost" style="margin:0; cursor:pointer;">
-          Importar JSON
-          <input type="file" id="importFile" accept=".json" style="display:none;">
-        </label>
-      </div>
-    </section>
-
-    <!-- AYUDA -->
-    <section id="sec-ayuda" class="section">
-      <h2>Ayuda</h2>
-      <ol class="help-list">
-        <li>Abre MacroDroid y crea una macro con disparador <strong>Notificación recibida</strong> para WhatsApp.</li>
-        <li>En Acciones añade <strong>Solicitud HTTP (POST)</strong> a <code id="helpUrl">/api/incoming</code>.</li>
-        <li>Cuerpo JSON:</li>
-      </ol>
-      <pre class="code-block">{"from":"{not_title}","text":"{notification}","channel":"whatsapp"}</pre>
-      <ol class="help-list" start="4">
-        <li>Desmarca “Prevenir múltiples disparadores”.</li>
-        <li>En Configuraciones elige proveedor, modelo y API Key, y prueba la conexión.</li>
-        <li>Usa el Simulador para comprobar qué regla se dispara.</li>
-        <li>Mantén esta pestaña abierta o añade las API keys como variables de entorno en Render para que el motor use tu configuración al despertar.</li>
-      </ol>
-    </section>
-
-    <!-- ACERCA -->
-    <section id="sec-acerca" class="section">
-      <h2>Acerca de</h2>
-      <p><strong>Asistente Pro 7.0.0</strong></p>
-      <p class="hint">Núcleo desacoplado, reglas + IA, logs locales en servidor, multi-proveedor con respaldo automático, credenciales ofuscadas en el navegador y flujo de aprobación manual: nada se envía sin que tú lo decidas.</p>
-    </section>
+    <section id="resultados" class="resultados" aria-live="polite"></section>
   </main>
-
-  <div class="bottom-bar">
-    <button id="bottomEngineBtn" class="icon-btn">⏸</button>
-    <span id="bottomEngineText">Motor activo</span>
-    <span id="bottomStatus" class="bottom-status">En espera</span>
-  </div>
-
   <script src="/app.js"></script>
 </body>
 </html>
